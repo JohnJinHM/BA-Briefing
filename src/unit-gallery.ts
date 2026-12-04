@@ -54,7 +54,7 @@ function catalog() {
     if (!set) names.set(kind, (set = new Set()));
     set.add(name.trim());
   };
-  for (const row of unitTable.values()) add(modelKindOf(unitClass(row.category, row.role), row.type, row.role), row.name);
+  for (const [id, row] of unitTable) add(modelKindOf(unitClass(row.category, row.role), row.type, row.role, id), row.name);
   for (const row of ammoTable.values()) if (row.kind !== "bullet") add(row.kind as Exclude<ProjectileKind, "bullet">, row.name);
   const sorted = new Map<ModelKind, string[]>();
   for (const [kind, set] of names) sorted.set(kind, [...set].sort((a, b) => a.localeCompare(b, "en")));
@@ -262,7 +262,7 @@ export function mountUnitGallery(host: HTMLElement, initialTheme: ReplayTheme, o
     const shot = isProjectile(kind);
     const air = model.spec.airborne && !shot;
     // 模型按“近看”尺寸绘制；镜头按包围盒取景，空中单位下方留出高度引线
-    const size = model.spec.minWorld / model.extent;
+    const size = model.spec.minWorld / model.envelope;
     const bbox = model.geometry.boundingBox!;
     const lift = air ? model.spec.minWorld * 0.3 : 0;
     const top = bbox.max.y * size + lift, bottom = air ? 0 : bbox.min.y * size;

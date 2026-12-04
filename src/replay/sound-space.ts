@@ -44,7 +44,9 @@ export class ReplayListener {
 
 const tracked = new Set(bank.tracked);
 export function movementCue(unit: SceneUnit): MovementCue | null {
-  if (unit.model === "helicopter") return "rotor";
+  if (unit.model === "helicopter" || unit.model === "attackHeli" || unit.model === "heavyTransportHeli" || unit.model === "rotorDrone") {
+    return "rotor";
+  }
   return tracked.has(unit.unit) ? "tracks" : null;
 }
 
