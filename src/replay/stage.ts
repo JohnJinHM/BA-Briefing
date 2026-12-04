@@ -23,6 +23,9 @@ export interface StageControls {
 
 const DISTANCE = 20000;
 
+export const MIN_TILT = 0.06;
+export const MAX_TILT = Math.PI / 2 - 0.001;
+
 export class ReplayStage {
   readonly renderer: WebGLRenderer;
   readonly scene = new Scene();
@@ -97,17 +100,21 @@ export class ReplayStage {
 
   updateCamera() {
     const ratio = this.width / this.height, c = this.camera;
+    this.tilt = Math.min(MAX_TILT, Math.max(MIN_TILT, this.tilt));
     let distance = DISTANCE;
     if (c instanceof PerspectiveCamera) {
       c.aspect = ratio;
       distance = this.viewDistance;
+      // 动态收敛近远裁剪面：在保持前景不被裁切的前提下提高深度缓冲精度，消除道路/光斑 Z-fighting。
+      c.near = Math.max(2, Math.min(distance * 0.01, 80));
+      c.far = Math.max(DISTANCE * 3, distance * 6 + 40000);
     } else {
       c.left = -this.span * ratio / 2; c.right = this.span * ratio / 2;
       c.top = this.span / 2; c.bottom = -this.span / 2;
     }
     const ct = Math.cos(this.tilt), st = Math.sin(this.tilt), sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
     c.position.set(this.focus.x + sy * ct * distance, this.focus.y + st * distance, this.focus.z + cy * ct * distance);
-    // 显式给出上方向：正俯视时 lookAt 也不会退化
+    // 显式给出上方向：正俯视和超低俯仰角时 lookAt 都不会退化
     c.up.set(-sy * st, ct, -cy * st);
     c.lookAt(this.focus);
     c.updateProjectionMatrix();
@@ -208,17 +215,23 @@ export class ReplayStage {
     this.invalidate();
   }
 
-  /** 屏幕点落在 y = focus.y 平面上的世界坐标。 */
+  /** 屏幕点落在 y = focus.y 平面上的世界坐标；低俯仰角射线射向地平线以外时返回 null，避免平移/缩放飞出地图。 */
   groundAt(x: number, y: number, out = new Vector3()) {
     this.updateCamera();
     const ray = new Raycaster();
     ray.setFromCamera(new Vector2(x / this.width * 2 - 1, 1 - y / this.height * 2), this.camera);
-    return ray.ray.intersectPlane(new Plane(new Vector3(0, 1, 0), -this.focus.y), out);
+    const hit = ray.ray.intersectPlane(new Plane(new Vector3(0, 1, 0), -this.focus.y), out);
+    if (!hit) return null;
+    const maxReach = Math.max(this.span * 4.5, 24000);
+    if (hit.distanceTo(this.focus) > maxReach) return null;
+    return hit;
   }
 
-  /** 世界坐标投影到画布像素；在画面外时返回 null。 */
+  /** 世界坐标投影到画布像素；在镜头背后或画面外时返回 null。 */
   toScreen(p: Vector3, out = { x: 0, y: 0 }) {
-    const v = p.clone().project(this.camera);
+    const v = p.clone().applyMatrix4(this.camera.matrixWorldInverse);
+    if (this.camera instanceof PerspectiveCamera && v.z >= -this.camera.near) return null;
+    v.applyMatrix4(this.camera.projectionMatrix);
     if (Math.abs(v.z) > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1) return null;
     out.x = (v.x + 1) * this.width / 2;
     out.y = (1 - v.y) * this.height / 2;
@@ -228,8 +241,12 @@ export class ReplayStage {
   zoomAt(factor: number, x = this.width / 2, y = this.height / 2) {
     const before = this.groundAt(x, y);
     this.span = Math.min(this.maxSpan, Math.max(this.minSpan, this.span * factor));
-    const after = this.groundAt(x, y);
-    if (before && after) this.focus.add(before.sub(after));
+    const after = before ? this.groundAt(x, y) : null;
+    if (before && after) {
+      const shift = before.sub(after);
+      const maxShift = this.span * 1.5;
+      if (shift.length() <= maxShift) this.focus.add(shift);
+    }
     this.invalidate();
   }
 
@@ -237,6 +254,13 @@ export class ReplayStage {
   attachControls(handlers: StageControls = {}) {
     const el = this.renderer.domElement;
     let drag: { x: number; y: number; px: number; py: number; moved: boolean; pan: boolean; anchor: Vector3 | null } | null = null;
+    const panByScreen = (dx: number, dy: number) => {
+      const scale = this.worldPerPixel;
+      const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
+      const forwardScale = scale / Math.max(0.28, Math.sin(this.tilt));
+      this.focus.x += -dx * cy * scale - dy * sy * forwardScale;
+      this.focus.z += dx * sy * scale - dy * cy * forwardScale;
+    };
     const local = (e: PointerEvent | WheelEvent) => {
       const r = el.getBoundingClientRect();
       return { x: e.clientX - r.left, y: e.clientY - r.top };
@@ -260,12 +284,17 @@ export class ReplayStage {
         if (drag.pan) handlers.onPanStart?.();
       }
       if (!drag.moved) return;
-      if (drag.pan && drag.anchor) {
-        const now = this.groundAt(p.x, p.y);
-        if (now) this.focus.add(drag.anchor.clone().sub(now));
+      if (drag.pan) {
+        const now = drag.anchor ? this.groundAt(p.x, p.y) : null;
+        if (drag.anchor && now && drag.anchor.distanceTo(now) <= this.span * 1.5) {
+          this.focus.add(drag.anchor.clone().sub(now));
+        } else {
+          panByScreen(p.x - drag.px, p.y - drag.py);
+          drag.anchor = this.groundAt(p.x, p.y);
+        }
       } else if (!drag.pan) {
         this.yaw -= (p.x - drag.px) * 0.006;
-        this.tilt = Math.min(Math.PI / 2 - 0.001, Math.max(0.35, this.tilt + (p.y - drag.py) * 0.004));
+        this.tilt = Math.min(MAX_TILT, Math.max(MIN_TILT, this.tilt + (p.y - drag.py) * 0.004));
       }
       drag.px = p.x; drag.py = p.y;
       this.invalidate();

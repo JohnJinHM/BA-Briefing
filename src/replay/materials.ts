@@ -38,10 +38,13 @@ vec3 lit(vec3 base, vec3 n) {
 
 const unitVertex = /* glsl */ `
 uniform float uScale;
+uniform float uViewDist;
 attribute float tone;
 attribute float fade;
 attribute vec2 cover;
 varying vec3 vNormal;
+varying vec3 vWorld;
+varying float vOrtho;
 varying vec3 vColor;
 varying float vTone;
 varying float vHeight;
@@ -49,13 +52,19 @@ varying float vFade;
 varying vec2 vCover;
 void main() {
   mat4 model = modelMatrix * instanceMatrix;
+  vOrtho = projectionMatrix[3][3];
+  vec3 instOrigin = (model * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+  // 透视模式下按实例到相机的实际距离做 78% 尺度归一化补偿：保留轻微纵深感，同时防止近景单位/空中飞机膨胀或远景消失。
+  float perspComp = vOrtho > 0.5 ? 1.0 : mix(1.0, clamp(length(cameraPosition - instOrigin) / max(uViewDist, 1.0), 0.30, 2.6), 0.78);
+  vec4 world = model * vec4(position * (uScale * perspComp), 1.0);
+  vWorld = world.xyz;
   vNormal = normalize(mat3(model) * normal);
   vColor = instanceColor;
   vTone = tone;
   vHeight = position.y;
   vFade = fade;
   vCover = cover;
-  gl_Position = projectionMatrix * viewMatrix * model * vec4(position * uScale, 1.0);
+  gl_Position = projectionMatrix * viewMatrix * world;
 }`;
 
 const unitFragment = /* glsl */ `
@@ -69,6 +78,8 @@ uniform float uTime;
 uniform float uCover;
 uniform float uCoverFlicker;
 varying vec3 vNormal;
+varying vec3 vWorld;
+varying float vOrtho;
 varying vec3 vColor;
 varying float vTone;
 varying float vHeight;
@@ -76,8 +87,8 @@ varying float vFade;
 varying vec2 vCover;
 void main() {
   vec3 n = normalize(vNormal);
-  // 正交镜头下视线方向处处相同：取视图矩阵的第三行
-  vec3 toCamera = normalize(vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]));
+  vec3 orthoCam = normalize(vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]));
+  vec3 toCamera = vOrtho > 0.5 ? orthoCam : normalize(cameraPosition - vWorld);
   float rim = pow(1.0 - abs(dot(n, toCamera)), 2.0);
   // 识别部件（导弹、镜筒、货箱、旋翼）提亮，底盘压暗
   vec3 base = vTone >= 0.0 ? mix(vColor, vec3(1.0), vTone * 0.85) : vColor * (1.0 + vTone);
@@ -91,26 +102,27 @@ void main() {
   float hidden = vCover.x * ((1.0 - uCover) + uCoverFlicker * (0.5 + 0.5 * beat));
   // 淡化（残骸）主要落在填充上，亮边保留大半：像藏在树冠下的轮廓，而不是整体变暗
   float alpha = (uFill + 0.3 * max(vTone, 0.0)) * vFade * (1.0 - hidden) + 0.55 * rim * uRim * mix(vFade, 1.0, 0.5) * (1.0 - 0.5 * hidden);
-  // 地面单位底部渐隐，像从地面投出来的影像
-  alpha *= mix(1.0, mix(0.45, 1.0, smoothstep(0.0, 0.14, vHeight)), uGrounded);
+  // 地面单位底部渐隐，像从地面投出来的影像（模型已按三维包络归一化，0.12 对应统一底部高度带）
+  alpha *= mix(1.0, mix(0.45, 1.0, smoothstep(0.0, 0.12, vHeight)), uGrounded);
   gl_FragColor = vec4(color, clamp(alpha, 0.0, 1.0));
   #include <colorspace_fragment>
 }`;
 
 export function unitMaterials(light: LightUniforms, theme: ReplayTheme, grounded: boolean, pixelRatio: number | { value: number }, time: { value: number }) {
   const scale = { value: 1 };
+  const viewDist = { value: 1800 };
   const cover = { value: theme.unit.cover }, flicker = { value: theme.unit.coverFlicker };
   const fill = { value: theme.unit.fill }, rim = { value: theme.unit.rim }, scan = { value: theme.unit.scan };
   // 先只写深度，再按深度相等着色：半透明模型只显示最前面的一层面，不会透出自身背面和内部的杂乱交线
   const depth = new ShaderMaterial({
-    uniforms: { uScale: scale },
+    uniforms: { uScale: scale, uViewDist: viewDist },
     vertexShader: unitVertex,
     fragmentShader: "void main() { gl_FragColor = vec4(0.0); }",
     colorWrite: false,
     transparent: true,
   });
   const body = new ShaderMaterial({
-    uniforms: { ...light, uScale: scale, uGrounded: { value: grounded ? 1 : 0 }, uFill: fill, uRim: rim, uScan: scan, uPixelRatio: typeof pixelRatio === "number" ? { value: pixelRatio } : pixelRatio, uTime: time, uCover: cover, uCoverFlicker: flicker },
+    uniforms: { ...light, uScale: scale, uViewDist: viewDist, uGrounded: { value: grounded ? 1 : 0 }, uFill: fill, uRim: rim, uScan: scan, uPixelRatio: typeof pixelRatio === "number" ? { value: pixelRatio } : pixelRatio, uTime: time, uCover: cover, uCoverFlicker: flicker },
     vertexShader: unitVertex,
     fragmentShader: unitFragment,
     transparent: true,
@@ -120,8 +132,8 @@ export function unitMaterials(light: LightUniforms, theme: ReplayTheme, grounded
   return {
     depth,
     body,
-    /** 每帧按视距更新模型缩放。 */
-    setScale(modelScale: number) { scale.value = modelScale; },
+    /** 每帧按视距更新模型缩放与透视参考焦距。 */
+    setScale(modelScale: number, focalDist = 1800) { scale.value = modelScale; viewDist.value = focalDist; },
     setTheme(t: ReplayTheme) {
       fill.value = t.unit.fill; rim.value = t.unit.rim; scan.value = t.unit.scan;
       cover.value = t.unit.cover; flicker.value = t.unit.coverFlicker;
@@ -176,6 +188,8 @@ attribute float destroyedAt;
 uniform float uReplayTime;
 varying vec3 vNormal;
 varying vec4 vGarrison;
+varying float vLocalY;
+varying vec2 vWorldXZ;
 void main() {
   #ifdef DESTROYED_BUILDING
     bool visible = uReplayTime >= destroyedAt;
@@ -193,6 +207,8 @@ void main() {
   vec4 world = model * vec4(position, 1.0);
   vNormal = normalize(mat3(model) * normal);
   vGarrison = garrison;
+  vLocalY = position.y;
+  vWorldXZ = world.xz;
   gl_Position = projectionMatrix * viewMatrix * world;
 }`;
 
@@ -201,15 +217,46 @@ ${lighting}
 uniform vec3 uSide;
 uniform vec3 uRoof;
 uniform float uTint;
+uniform vec4 uBounds;
+uniform vec3 uBackground;
+uniform float uShadowStrength;
 varying vec3 vNormal;
 varying vec4 vGarrison;
+varying float vLocalY;
+varying vec2 vWorldXZ;
 void main() {
+  vec2 bSize = uBounds.zw - uBounds.xy;
+  if (bSize.x > 1.0 && bSize.y > 1.0) {
+    if (vWorldXZ.x < uBounds.x || vWorldXZ.x > uBounds.z || vWorldXZ.y < uBounds.y || vWorldXZ.y > uBounds.w) discard;
+  }
   vec3 n = normalize(vNormal);
-  vec3 base = mix(uSide, uRoof, smoothstep(0.55, 0.9, n.y));
-  vec3 color = lit(base, n);
+  float isRoof = smoothstep(0.55, 0.9, n.y);
+  vec3 base = mix(uSide, uRoof, isRoof);
+  // 双色方向光+冷天光环境漫射，让建筑迎光面与背光面拉开清晰立体层次
+  float sunDot = max(dot(n, uLightDir), 0.0);
+  vec3 hemi = mix(vec3(0.60, 0.74, 0.94), vec3(1.18, 1.11, 1.00), sunDot);
+  vec3 color = lit(base, n) * mix(vec3(1.0), hemi, 0.78 * uShadowStrength);
+  // 建筑立面抗锯齿楼层带与垂直开间纹理：斜视近景清晰可读，远景经 fwidth 自动淡出零闪烁
+  float floorCoord = vLocalY * 0.28;
+  float floorFade = 1.0 - smoothstep(0.16, 0.52, fwidth(floorCoord));
+  float floorBand = smoothstep(0.35, 0.68, sin(floorCoord * 6.28318)) * floorFade * (1.0 - isRoof);
+  float bayCoord = (abs(n.x) > abs(n.z) ? vWorldXZ.y : vWorldXZ.x) * 0.18;
+  float bayFade = 1.0 - smoothstep(0.18, 0.55, fwidth(bayCoord));
+  float bayRib = smoothstep(0.42, 0.75, sin(bayCoord * 6.28318)) * bayFade * (1.0 - isRoof);
+  color *= 1.0 - (0.16 * floorBand + 0.07 * bayRib * floorBand) * uShadowStrength;
+  // 屋顶边缘与女儿墙微高光（强化高层建筑顶面棱线利落感）
+  color += uRoof * (0.18 * isRoof * smoothstep(2.0, 12.0, vLocalY) * uShadowStrength);
   // 有步兵驻守：墙面向玩家色染一层，屋顶更亮，远看也能认出是哪一方占着；亮度与全息单位的填充相当
-  vec3 held = lit(vGarrison.rgb, n) * mix(0.95, 1.25, smoothstep(0.55, 0.9, n.y));
+  vec3 held = lit(vGarrison.rgb, n) * mix(0.95, 1.25, isRoof);
   color = mix(color, held, vGarrison.a * uTint);
+  // 底部接触阴影（Contact AO）增强建筑接地感
+  color *= mix(0.74, 1.0, smoothstep(0.0, 5.0, vLocalY));
+  color *= mix(1.0 - 0.28 * uShadowStrength, 1.0, smoothstep(0.0, 9.0, vLocalY));
+  if (bSize.x > 1.0 && bSize.y > 1.0) {
+    vec2 q = min(vWorldXZ - uBounds.xy, uBounds.zw - vWorldXZ) / max(bSize.x, bSize.y);
+    float edge = smoothstep(0.0, 0.015, min(q.x, q.y));
+    color = mix(uBackground, color, edge);
+  }
   #ifdef DESTROYED_BUILDING
     gl_FragColor = vec4(color * 0.40, 0.60);
   #else
@@ -218,7 +265,11 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
-export function buildingMaterial(light: LightUniforms, theme: ReplayTheme) {
+export function buildingMaterial(
+  light: LightUniforms,
+  theme: ReplayTheme,
+  bounds?: { xmin: number; zmin: number; xmax: number; zmax: number },
+) {
   const m = new ShaderMaterial({
     uniforms: {
       ...light,
@@ -226,6 +277,9 @@ export function buildingMaterial(light: LightUniforms, theme: ReplayTheme) {
       uSide: { value: new Color(theme.buildings.side) },
       uRoof: { value: new Color(theme.buildings.roof) },
       uTint: { value: theme.garrison.tint },
+      uBounds: { value: bounds ? [bounds.xmin, bounds.zmin, bounds.xmax, bounds.zmax] : [0, 0, 0, 0] },
+      uBackground: { value: new Color(theme.background) },
+      uShadowStrength: { value: 1 },
     },
     vertexShader: buildingVertex,
     fragmentShader: buildingFragment,
@@ -236,10 +290,14 @@ export function buildingMaterial(light: LightUniforms, theme: ReplayTheme) {
   });
   return {
     material: m, destroyed,
+    setShadowStrength(strength: number) {
+      m.uniforms.uShadowStrength.value = strength;
+    },
     setTheme(t: ReplayTheme) {
       m.uniforms.uSide.value.set(t.buildings.side);
       m.uniforms.uRoof.value.set(t.buildings.roof);
       m.uniforms.uTint.value = t.garrison.tint;
+      m.uniforms.uBackground.value.set(t.background);
     },
   };
 }
@@ -275,10 +333,12 @@ export function buildingOutlineMaterial() {
 const terrainVertex = /* glsl */ `
 varying vec3 vWorld;
 varying vec2 vUv;
+varying float vOrtho;
 void main() {
   vec4 world = modelMatrix * vec4(position, 1.0);
   vWorld = world.xyz;
   vUv = uv;
+  vOrtho = projectionMatrix[3][3];
   gl_Position = projectionMatrix * viewMatrix * world;
 }`;
 
@@ -290,11 +350,14 @@ uniform vec3 uHigh;
 uniform vec3 uBackground;
 uniform float uGamma;
 uniform float uRelief;
+uniform float uColorMix;
+uniform float uWaterSpec;
 uniform vec3 uGrid;
 uniform float uGridSpacing;
 uniform vec3 uContour;
 uniform float uContourInterval;
 uniform vec4 uBounds;
+uniform vec2 uElevationSpan;
 uniform sampler2D uCover;
 uniform float uHasCover;
 uniform vec4 uCoverXform;
@@ -305,8 +368,14 @@ uniform vec3 uBuilt;
 uniform float uCanopy;
 uniform float uCanopyAlpha;
 uniform float uCanopyWallAlpha;
+uniform sampler2D uDetail;
+uniform float uHasDetail;
+uniform float uShadowStrength;
+uniform float uShowGrid;
+uniform float uShowContours;
 varying vec3 vWorld;
 varying vec2 vUv;
+varying float vOrtho;
 
 float line(float coord, float width) {
   float d = abs(fract(coord - 0.5) - 0.5) / max(fwidth(coord), 1e-4);
@@ -319,15 +388,31 @@ float forestAt(vec2 xz) { return smoothstep(0.2, 0.6, texture2D(uCover, coverUv(
 void main() {
   vec3 tex = texture2D(uMap, vUv).rgb;
   float lum = dot(tex, vec3(0.28, 0.56, 0.16));
-  // 有地表分类时底图只给明暗起伏，地物由分类图画出
-  lum = mix(lum, 0.32 + 0.35 * lum, uHasCover);
-  vec3 color = mix(uLow, uHigh, pow(clamp(lum, 0.0, 1.0), uGamma));
+  // 有地表分类时压缩底图明暗，给分类色留出对比度
+  float tone = mix(lum, 0.32 + 0.35 * lum, uHasCover);
+  vec3 color = mix(uLow, uHigh, pow(clamp(tone, 0.0, 1.0), uGamma));
+  if (uColorMix > 0.0) {
+    vec3 natural = mix(vec3(lum), tex, 0.72) * 0.62;
+    color = mix(color, natural, uColorMix);
+  }
   #ifdef ROAD_SURFACE
   if (uHasCover < 0.5) color = mix(color, uRoad, 0.75);
   #endif
   if (uHasCover > 0.5) {
     vec4 cover = texture2D(uCover, coverUv(vWorld.xz));
+    vec3 orthoCam = normalize(vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]));
+    vec3 toCamera = vOrtho > 0.5 ? orthoCam : normalize(cameraPosition - vWorld);
     color = mix(color, uWater, cover.b * 0.92);
+    // 浅岸过渡微亮边：凸显水陆交界线与港湾轮廓
+    float shore = smoothstep(0.06, 0.35, cover.b) * (1.0 - smoothstep(0.45, 0.88, cover.b));
+    color += vec3(0.09, 0.22, 0.28) * shore * 0.55;
+    if (uWaterSpec > 0.0 && cover.b > 0.1) {
+      vec3 waterNormal = vec3(0.0, 1.0, 0.0);
+      float specular = pow(max(dot(reflect(-uLightDir, waterNormal), toCamera), 0.0), 48.0);
+      float fresnel = pow(1.0 - clamp(dot(waterNormal, toCamera), 0.0, 1.0), 5.0);
+      float sheen = (0.18 * specular + 0.08 * fresnel) * uWaterSpec * smoothstep(0.1, 1.0, cover.b);
+      color += vec3(0.45, 0.68, 0.88) * sheen;
+    }
     color = mix(color, uBuilt, cover.a * 0.6);
     #ifdef ROAD_SURFACE
     color = mix(color, uRoad, 0.75);
@@ -335,9 +420,9 @@ void main() {
     color = mix(color, uRoad, cover.g * 0.75);
     #endif
     // 林冠是一层高 uCanopy 米的薄板：沿视线从冠顶高度往下找第一处林地。
-    // 冠顶处命中画顶面，更低处命中画朝向镜头的侧壁；俯视时视线垂直，退化成平铺的林地
-    vec3 toCamera = normalize(vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]));
-    vec2 lean = toCamera.xz / max(toCamera.y, 0.25) * uCanopy;
+    // 超低俯仰角时平滑收敛水平偏移，防止五层采样拉成锯齿切片。
+    float grazing = smoothstep(0.06, 0.45, toCamera.y);
+    vec2 lean = toCamera.xz / max(toCamera.y, 0.34) * uCanopy * mix(0.35, 1.0, grazing);
     vec2 top = vWorld.xz + lean;
     float seen = forestAt(top);
     // 顶面：半透明的林冠色，底图的明暗起伏透得出来；边缘一圈略亮，读得出林子的轮廓
@@ -355,30 +440,78 @@ void main() {
     }
     color = color * (1.0 - veil) + ink;
   }
-  // 低多边形地形的每个面按坡向明暗，起伏读得出来
-  vec3 n = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
-  if (n.y < 0.0) n = -n;
-  color *= 1.0 - uRelief * 0.5 + uRelief * 0.65 * max(dot(n, uLightDir), 0.0);
-  // 两级坐标网格：细格在格子小于约 25 像素时淡出，粗格（4 倍间距）一直保留，全图时不会变成方格纸
-  vec2 minor = vWorld.xz / uGridSpacing, major = minor / 4.0;
-  float minorLine = max(line(minor.x, 1.0), line(minor.y, 1.0));
-  float majorLine = max(line(major.x, 1.0), line(major.y, 1.0));
-  float minorFade = 1.0 - smoothstep(0.02, 0.045, fwidth(minor.x));
-  float majorFade = 1.0 - smoothstep(0.03, 0.09, fwidth(major.x));
-  color = mix(color, uGrid, max(minorLine * 0.4 * minorFade, majorLine * 0.45 * mix(0.55, 1.0, majorFade)));
-  float alt = vWorld.y / uContourInterval;
-  float contour = line(alt, 1.0) * smoothstep(0.02, 0.2, fwidth(alt)) * (1.0 - smoothstep(0.6, 1.2, fwidth(alt)));
-  color = mix(color, uContour, contour * 0.5);
-  // 地图四边渐隐到底色，像一张放在桌上的图
+  // 地形平滑法线、建筑/山谷环境遮蔽（AO）与烘焙方向软阴影：单次纹理采样，零运行期开销消除三角面块感
   vec2 size = uBounds.zw - uBounds.xy;
+  vec2 detailUv = (vWorld.xz - uBounds.xy) / max(size, vec2(1.0));
+  vec3 geoN = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
+  if (geoN.y < 0.0) geoN = -geoN;
+  vec3 smoothN = geoN;
+  float bakedAo = 1.0;
+  float bakedShadow = 1.0;
+  if (uHasDetail > 0.5) {
+    vec4 det = texture2D(uDetail, clamp(detailUv, vec2(0.002), vec2(0.998)));
+    vec2 hSlope = det.rg * 2.0 - 1.0;
+    float ny = sqrt(max(0.08, 1.0 - dot(hSlope, hSlope)));
+    smoothN = normalize(vec3(hSlope.x, ny, hSlope.y));
+    bakedAo = det.b;
+    bakedShadow = det.a;
+  }
+  vec3 slopeN = normalize(vec3(smoothN.x * 2.55, smoothN.y, smoothN.z * 2.55));
+  vec3 reliefSun = normalize(vec3(-0.62, 0.42, 0.66));
+  float shade = max(dot(slopeN, reliefSun), 0.0);
+  // 暖日光 + 冷天光双色地形立体着色，避免单调灰度平涂
+  vec3 sunTint = mix(vec3(0.84, 0.91, 1.02), vec3(1.10, 1.05, 0.96), shade);
+  float reliefAmp = max(uRelief, 0.48);
+  color *= (1.0 - reliefAmp * 0.48 + reliefAmp * 0.88 * shade) * mix(vec3(1.0), sunTint, 0.45 * uShadowStrength);
+  // 应用山谷/街区接触 AO 与建筑/山脊方向软阴影
+  float aoFactor = mix(1.0, mix(0.48, 1.07, bakedAo), uShadowStrength);
+  float shFactor = mix(1.0, mix(0.54, 1.0, bakedShadow), uShadowStrength);
+  color *= aoFactor * shFactor;
+  // 温和的高程明暗梯度：谷地略沉、高地与山脊略提亮，强化高低差层次
+  float elevRange = max(uElevationSpan.y - uElevationSpan.x, 12.0);
+  float elevNorm = clamp((vWorld.y - uElevationSpan.x) / elevRange, 0.0, 1.0);
+  color *= mix(0.85, 1.18, smoothstep(0.0, 1.0, elevNorm));
+  // 两级坐标网格（受选项菜单开关控制）
+  if (uShowGrid > 0.5) {
+    vec2 minor = vWorld.xz / uGridSpacing, major = minor / 4.0;
+    float minorLine = max(line(minor.x, 1.0), line(minor.y, 1.0));
+    float majorLine = max(line(major.x, 1.0), line(major.y, 1.0));
+    float minorFade = 1.0 - smoothstep(0.02, 0.045, fwidth(minor.x));
+    float majorFade = 1.0 - smoothstep(0.03, 0.09, fwidth(major.x));
+    color = mix(color, uGrid, max(minorLine * 0.36 * minorFade, majorLine * 0.42 * mix(0.55, 1.0, majorFade)));
+  }
+  // 主/辅两级等高线（受选项菜单开关控制）
+  if (uShowContours > 0.5) {
+    float altMajor = vWorld.y / uContourInterval;
+    float altMinor = altMajor * 2.0;
+    float majorContour = line(altMajor, 1.15) * smoothstep(0.012, 0.16, fwidth(altMajor)) * (1.0 - smoothstep(0.55, 1.15, fwidth(altMajor)));
+    float minorContour = line(altMinor, 0.85) * smoothstep(0.015, 0.14, fwidth(altMinor)) * (1.0 - smoothstep(0.32, 0.72, fwidth(altMinor))) * 0.45;
+    color = mix(color, uContour, clamp(max(majorContour * 0.65, minorContour), 0.0, 0.78));
+  }
+  // 透视模式下远景轻度冷色空气透视，拉开纵深层次
+  if (vOrtho < 0.5) {
+    float camDist = length(cameraPosition - vWorld);
+    float haze = smoothstep(5500.0, 22000.0, camDist) * 0.24 * uShadowStrength;
+    color = mix(color, uBackground * 1.18 + vec3(0.015, 0.032, 0.052), haze);
+  }
+  // 地图四边利落收边 + 精致双层战术台框线，与底座裙墙齐平
   vec2 q = min(vWorld.xz - uBounds.xy, uBounds.zw - vWorld.xz) / max(size.x, size.y);
-  float edge = smoothstep(0.0, 0.035, min(q.x, q.y));
+  float minQ = min(q.x, q.y);
+  float borderLine = (1.0 - smoothstep(0.0, 0.0020, abs(minQ - 0.0055))) * 0.52;
+  color = mix(color, uGrid * 1.65 + vec3(0.04, 0.09, 0.14), borderLine);
+  float edge = smoothstep(0.0, 0.010, minQ);
   color = mix(uBackground, color, edge);
   gl_FragColor = vec4(color, 1.0);
   #include <colorspace_fragment>
 }`;
 
-export function terrainMaterial(light: LightUniforms, theme: ReplayTheme, map: Texture, bounds: { xmin: number; zmin: number; xmax: number; zmax: number }) {
+export function terrainMaterial(
+  light: LightUniforms,
+  theme: ReplayTheme,
+  map: Texture,
+  bounds: { xmin: number; zmin: number; xmax: number; zmax: number },
+  elevationSpan: [number, number] = [0, 1],
+) {
   const m = new ShaderMaterial({
     uniforms: {
       uLightDir: light.uLightDir,
@@ -388,11 +521,14 @@ export function terrainMaterial(light: LightUniforms, theme: ReplayTheme, map: T
       uBackground: { value: new Color() },
       uGamma: { value: 1 },
       uRelief: { value: 0 },
+      uColorMix: { value: 0 },
+      uWaterSpec: { value: 0 },
       uGrid: { value: new Color() },
       uGridSpacing: { value: 250 },
       uContour: { value: new Color() },
       uContourInterval: { value: 15 },
       uBounds: { value: [bounds.xmin, bounds.zmin, bounds.xmax, bounds.zmax] },
+      uElevationSpan: { value: elevationSpan },
       uCover: { value: null as Texture | null },
       uHasCover: { value: 0 },
       uCoverXform: { value: [0, 0, 0, 0] },
@@ -403,6 +539,11 @@ export function terrainMaterial(light: LightUniforms, theme: ReplayTheme, map: T
       uCanopy: { value: 0 },
       uCanopyAlpha: { value: 0.5 },
       uCanopyWallAlpha: { value: 0.7 },
+      uDetail: { value: null as Texture | null },
+      uHasDetail: { value: 0 },
+      uShadowStrength: { value: 1 },
+      uShowGrid: { value: 1 },
+      uShowContours: { value: 1 },
     },
     vertexShader: terrainVertex,
     fragmentShader: terrainFragment,
@@ -414,6 +555,8 @@ export function terrainMaterial(light: LightUniforms, theme: ReplayTheme, map: T
     u.uBackground.value.set(t.background);
     u.uGamma.value = t.terrain.gamma;
     u.uRelief.value = t.terrain.relief;
+    u.uColorMix.value = t.terrain.colorMix ?? 0;
+    u.uWaterSpec.value = t.terrain.waterSpec ?? 0;
     u.uGrid.value.set(t.terrain.grid);
     u.uGridSpacing.value = t.terrain.gridSpacing;
     u.uContour.value.set(t.terrain.contour);
@@ -443,14 +586,31 @@ export function terrainMaterial(light: LightUniforms, theme: ReplayTheme, map: T
       m.uniforms.uHasCover.value = texture ? 1 : 0;
       m.uniforms.uCoverXform.value = xform;
     },
+    setDetail(texture: Texture | null) {
+      m.uniforms.uDetail.value = texture;
+      m.uniforms.uHasDetail.value = texture ? 1 : 0;
+    },
+    setElevationSpan(minVis: number, maxVis: number) {
+      m.uniforms.uElevationSpan.value = [minVis, maxVis];
+    },
+    setShadowStrength(strength: number) {
+      m.uniforms.uShadowStrength.value = strength;
+    },
+    setShowGrid(show: boolean) {
+      m.uniforms.uShowGrid.value = show ? 1 : 0;
+    },
+    setShowContours(show: boolean) {
+      m.uniforms.uShowContours.value = show ? 1 : 0;
+    },
   };
 }
 
-/** 脚下光斑：玩家色的柔和圆斑，叠加混合。 */
+/** 脚下光斑：玩家色的柔和圆斑，叠加混合；透视模式下与单位本体共享同一距离补偿，防止光斑错位过大。 */
 export function padMaterial(theme: ReplayTheme) {
   return new ShaderMaterial({
-    uniforms: { uAlpha: { value: theme.unit.pad } },
+    uniforms: { uAlpha: { value: theme.unit.pad }, uViewDist: { value: 1800 } },
     vertexShader: /* glsl */ `
+      uniform float uViewDist;
       attribute float strength;
       varying vec2 vUv;
       varying float vStrength;
@@ -459,7 +619,11 @@ export function padMaterial(theme: ReplayTheme) {
         vUv = uv * 2.0 - 1.0;
         vStrength = strength;
         vColor = instanceColor;
-        gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.0);
+        mat4 model = modelMatrix * instanceMatrix;
+        float isOrtho = projectionMatrix[3][3];
+        vec3 instOrigin = (model * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+        float perspComp = isOrtho > 0.5 ? 1.0 : mix(1.0, clamp(length(cameraPosition - instOrigin) / max(uViewDist, 1.0), 0.30, 2.6), 0.78);
+        gl_Position = projectionMatrix * viewMatrix * model * vec4(position * perspComp, 1.0);
       }`,
     fragmentShader: /* glsl */ `
       uniform float uAlpha;

@@ -357,8 +357,13 @@ export class ReplayViewer {
     this.useTerrain(map, scene);
     if (map && !scene.zones.length) scene.zones = matchZones(map.info, scene.control, scene.zoneCount);
     this.match = new MatchPlayback(scene, { units: this.units, trails: this.trails, projectiles: this.projectiles, effects: this.effects, zones: this.zones, terrain: this.terrain! });
-    const position = this.match.position, terrain = this.terrain!;
-    this.audio.setScene(() => soundEvents(scene, position, (x, z) => terrain.height(x, z)), scene.units);
+    const terrain = this.terrain!;
+    const rawPosition = (u: ReplayScene["units"][number], t: number, out: { x: number; y: number; z: number }) => {
+      if (!sampleTrack(u.track, t, out)) return false;
+      if (!u.air) out.y = terrain.rawHeight(out.x, out.z);
+      return true;
+    };
+    this.audio.setScene(() => soundEvents(scene, rawPosition, (x, z) => terrain.rawHeight(x, z)), scene.units);
     this.observerId = scene.players.some(p => p.id === observer) ? observer : scene.players[0]?.id ?? null;
     this.units.selected = null;
     this.units.hovered = null;
@@ -921,7 +926,7 @@ export class ReplayViewer {
   private drawAt(time: number, animationTime: number) {
     const wpp = this.stage.worldPerPixel;
     this.units.showPads = this.layers.pads;
-    this.units.begin(wpp, animationTime);
+    this.units.begin(wpp, animationTime, this.stage.viewDistance);
     this.trails.begin(this.stage.camera, this.theme.trail.corePx / this.theme.trail.glowPx);
     this.projectiles.begin(wpp);
     this.effects.begin(wpp);
