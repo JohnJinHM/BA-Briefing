@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="description" content="在浏览器里播放《Broken Arrow》的对局回放：单位轨迹、开火、击毁与目标区争夺。回放文件只在本机解析。" />
+    <title>BA-Briefing · 对局回放</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <script type="module" crossorigin src="./assets/index-TyvGbtNo.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-TmLBjfmR.css">
+  </head>
+  <body>
+    <header class="bar">
+      <div class="brand"><span class="mark" aria-hidden="true"></span>BA-Briefing<span class="sep" aria-hidden="true"></span><span>《Broken Arrow》对局回放</span></div>
+      <nav class="bar-previews" aria-label="预览">
+        <button class="bar-button" id="maps-open" type="button" aria-haspopup="dialog" aria-controls="map-preview">地图预览</button>
+        <button class="bar-button" id="models-open" type="button" aria-pressed="false">单位模型</button>
+      </nav>
+      <label class="theme"><span>主题</span> <select id="theme" aria-label="主题"></select></label>
+      <label class="theme language"><span>语言</span> <select id="language" aria-label="语言"><option value="zh-CN" lang="zh-CN">简体中文</option><option value="en" lang="en">English</option></select></label>
+      <a class="repo" href="https://github.com/JohnJinHM/BA-Briefing" target="_blank" rel="noreferrer">GitHub</a>
+    </header>
+
+    <main>
+      <section id="viewer" aria-label="回放"></section>
+
+      <aside class="panel">
+        <section id="audio-preview" hidden aria-labelledby="audio-title">
+          <h2 id="audio-title">音效预览</h2>
+          <div class="audio-actions" id="audio-chapters"></div>
+          <label class="audio-distance">单音试听距离
+            <select id="audio-distance"><option value="250">近 · 250 米</option><option value="1500">中 · 1,500 米</option><option value="6000">远 · 6,000 米</option></select>
+          </label>
+          <div class="audio-actions" id="audio-new-clips"></div>
+          <details class="audio-library"><summary>其他音效与片段</summary><div class="audio-actions" id="audio-other-chapters"></div><div class="audio-actions" id="audio-clips"></div></details>
+          <p class="note" id="audio-note" role="status" hidden></p>
+        </section>
+        <section aria-labelledby="showcase-title">
+          <h2 id="showcase-title">展示对局</h2>
+          <a class="showcase" href="?showcase=10007718">
+            <strong>观看 Central Village</strong>
+            <span>5 对 5 · 39:48</span>
+          </a>
+        </section>
+
+        <section aria-labelledby="import-title">
+          <h2 id="import-title">导入战报</h2>
+          <label class="drop" id="drop">
+            <input type="file" id="file" accept=".zip,application/zip" />
+            <strong>选择回放文件</strong>
+            <span>或把文件拖进页面</span>
+          </label>
+          <p class="note">游戏下载的回放在：</p>
+          <code class="path">%USERPROFILE%\AppData\LocalLow\SteelBalalaikaStudio\BrokenArrow\Downloads\Replays</code>
+          <p class="note">文件名形如 <code>ru_fight_&lt;比赛编号&gt;.replay.zip</code>。文件只在浏览器里解析，不会上传。</p>
+          <p class="import-status" id="import-status" role="status"></p>
+        </section>
+
+        <section id="match-card" hidden aria-labelledby="match-title">
+          <h2 id="match-title">对局</h2>
+          <dl id="match-info"></dl>
+          <button class="trail-button" id="trail-open">预览轨迹图</button>
+        </section>
+
+        <section id="production-panel" hidden aria-labelledby="production-title">
+          <h2 id="production-title">制作镜头</h2>
+        </section>
+
+        <section aria-labelledby="options-title">
+          <h2 id="options-title">选项</h2>
+          <div id="replay-options"></div>
+        </section>
+
+        <section class="unit-card" aria-labelledby="unit-title">
+          <h2 id="unit-title">选中单位</h2>
+          <p class="empty" id="unit-empty">点选单位查看详情，默认同时聚焦并跟随。</p>
+          <strong id="supply-weight" hidden></strong>
+          <div id="unit-body" hidden>
+            <strong id="unit-name"></strong>
+            <span id="unit-owner"></span>
+            <dl><dt>兵种</dt><dd id="unit-kind"></dd><dt>实例编号</dt><dd id="unit-id"></dd><dt>状态</dt><dd id="unit-life"></dd>
+              <dt>血量</dt><dd id="unit-hp"></dd><dt>压制</dt><dd id="unit-stress"></dd><dt>部件</dt><dd id="unit-components"></dd></dl>
+          </div>
+        </section>
+
+        <section aria-labelledby="controls-title" class="controls">
+          <h2 id="controls-title">操作</h2>
+          <p>触屏上单指拖动平移，双指捏合缩放、转动调整朝向。打开画面右上角的「单指旋转」后，左右拖动旋转，上下拖动调整俯仰。</p>
+          <p>鼠标左键拖动旋转，中键、右键或 Shift 拖动平移，滚轮缩放。默认点选单位或在单位上向上滚轮即可跟随。向下滚轮、平移或双指操作可退出跟随。「回到总览」可重新框住目标区。</p>
+          <p>空格播放暂停，← → 前后五秒。F1 隐藏或显示界面。</p>
+        </section>
+
+        <p class="legal">支持 WebMCP。<br />非官方工具，与 Steel Balalaika 无关。地图与单位数据取自游戏文件，权利归原作者所有。</p>
+      </aside>
+    </main>
+
+    <dialog id="map-preview" aria-labelledby="map-preview-title">
+      <header class="map-preview-head">
+        <h2 id="map-preview-title">地图预览</h2>
+        <select id="map-choice" aria-label="选择地图" disabled></select>
+        <button id="map-close" type="button" aria-label="关闭地图预览">关闭</button>
+      </header>
+      <div class="map-preview-stage">
+        <div id="map-canvas"></div>
+        <div id="map-labels" aria-hidden="true"></div>
+        <div class="map-message"><span id="map-status" role="status"></span><button id="map-retry" type="button" hidden>重试</button></div>
+      </div>
+      <footer class="map-preview-tools">
+        <button id="map-overview" type="button">目标区总览</button>
+        <button id="map-full" type="button">完整地图</button>
+        <button id="map-orbit" type="button" aria-pressed="false">单指旋转</button>
+        <span class="map-mouse-help">左键旋转 · 右键平移 · 滚轮缩放</span>
+        <div class="map-zoom">
+          <button id="map-minus" type="button" aria-label="缩小地图">−</button>
+          <button id="map-plus" type="button" aria-label="放大地图">+</button>
+        </div>
+      </footer>
+    </dialog>
+    <div class="drop-overlay" id="drop-overlay" hidden><p>松开以导入回放</p></div>
+  </body>
+</html>
