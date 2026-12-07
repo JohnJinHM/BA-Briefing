@@ -11,6 +11,7 @@ import { soundEvents, type Cue } from "./sound-events";
 import { DataTexture, Mesh, RGBAFormat, SRGBColorSpace, Vector3, type Material } from "three";
 
 import { EffectLayer } from "./effects";
+import { buildScreen } from "./smoke-layer";
 import { findMap, loadMapIndex, loadReplayMap, matchZones, type MapEntry, type ReplayMap } from "./maps";
 import { modelSpecs, projectileModelKinds, unitModel } from "./models";
 import { ObjectiveLayer } from "./objectives";
@@ -123,6 +124,7 @@ export class ReplayViewer {
   private trails: TrailLayer;
   private projectiles: ProjectileLayer;
   private effects: EffectLayer;
+  private smoke?: ReturnType<typeof buildScreen>;
   private zones: ObjectiveLayer;
   private supplies: SupplyLayer;
   private terrain: ReplayTerrain | null = null;
@@ -393,7 +395,11 @@ export class ReplayViewer {
     if (map && !scene.zones.length) scene.zones = matchZones(map.info, scene.control, scene.zoneCount);
     this.match = new MatchPlayback(scene, { units: this.units, trails: this.trails, projectiles: this.projectiles, effects: this.effects, zones: this.zones, terrain: this.terrain! });
     const position = this.match.position, terrain = this.terrain!;
-    this.audio.setScene(() => soundEvents(scene, position, (x, z) => terrain.height(x, z)), scene.units);
+    this.smoke?.dispose();
+    const smokeCues = this.match.smokeCues();
+    this.smoke = smokeCues.length ? buildScreen(smokeCues, terrain.height, this.theme.smoke) : undefined;
+    if (this.smoke) this.stage.scene.add(this.smoke.mesh);
+    this.audio.setScene(() => soundEvents(scene, position, (x, z) => terrain.height(x, z), smokeCues), scene.units);
     this.observerId = scene.players.some(p => p.id === observer) ? observer : scene.players[0]?.id ?? null;
     this.units.selected = null;
     this.units.hovered = null;
@@ -422,6 +428,7 @@ export class ReplayViewer {
     this.stopFollowing();
     this.setPlaying(false);
     this.match = null;
+    this.smoke?.dispose(); this.smoke = undefined;
     this.audio.setScene(null);
     this.units.selected = this.units.hovered = null;
     this.zones.clear();
@@ -507,7 +514,7 @@ export class ReplayViewer {
       row.append(box, label);
       return row;
     };
-    for (const [key, label] of [["pads", "脚下光斑"], ["supplies", "显示补给"], ["trails", "近期轨迹"], ["shots", "射弹与开火"], ["focus", "聚焦并跟随选中单位"], ["captions", "击毁报幕"]] as const) {
+    for (const [key, label] of [["pads", "脚下光斑"], ["supplies", "显示补给"], ["trails", "近期轨迹"], ["shots", "射弹、开火与烟幕"], ["focus", "聚焦并跟随选中单位"], ["captions", "击毁报幕"]] as const) {
       panel.append(layerOption(key, label));
     }
     panel.append(this.captionControl("sizePercent", "报幕大小"), this.captionControl("opacityPercent", "报幕不透明度"));
@@ -646,6 +653,7 @@ export class ReplayViewer {
     this.units.setTheme(theme);
     this.projectiles.setTheme(theme);
     this.effects.setTheme(theme);
+    this.smoke?.setColors(theme.smoke);
     this.zones.setTheme(theme);
     this.terrain?.setTheme(theme);
     this.root.style.setProperty("--rv-bg", theme.background);
@@ -971,6 +979,7 @@ export class ReplayViewer {
     this.effects.begin(wpp);
     this.terrain?.frame(wpp);
     this.supplies.draw(time, this.layers.supplies, this.effects);
+    this.smoke?.sample(time, this.layers.shots);
     this.match?.draw(time, wpp, this.theme, this.layers);
     this.units.end();
     this.trails.end();
@@ -1000,7 +1009,7 @@ export class ReplayViewer {
   productionAppearance() {
     return { themeId: this.theme.id, observer: this.observerId, selected: this.selected,
       teams: { alpha: this.theme.objective.alpha, bravo: this.theme.objective.bravo },
-      neutral: this.theme.objective.neutral, projectile: { ...this.theme.projectile },
+      neutral: this.theme.objective.neutral, projectile: { ...this.theme.projectile }, smoke: { ...this.theme.smoke },
       styles: Array.from(this.styles, ([id, style]) => ({ id, ...style })),
       labelOpacity: this.badges.opacityFraction, captionSize: this.feed.sizePercent,
       captionOpacity: this.feed.opacityPercent, followId: this.follow?.id ?? null };
@@ -1263,6 +1272,7 @@ export class ReplayViewer {
     this.terrain?.dispose();
     this.zones.clear();
     this.supplies.dispose();
+    this.smoke?.dispose();
     this.stage.scene.traverse(o => {
       if (!(o instanceof Mesh)) return;
       o.geometry.dispose();

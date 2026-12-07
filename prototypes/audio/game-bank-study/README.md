@@ -23,7 +23,7 @@ python prototypes/audio/game-bank-study/render.py .local/game-sfx-study/sources 
 
 ## 项目预览
 
-在本地运行 `npm run dev`，打开开发服务器的 `/?audio-preview`。四个片段展示 Central Village 对局中的航弹、核爆、履带行进与旋翼掠过。播放中可滚轮缩放或平移镜头。单音区可在 250、1,500、6,000 米的虚拟听距反复播放同一个采样。
+在本地运行 `npm run dev`，打开开发服务器的 `/?audio-preview`。片段展示 Central Village 对局中的炮弹烟幕、载具烟幕、航弹、核爆、履带行进与旋翼掠过。播放中可滚轮缩放或平移镜头。单音区可在 250、1,500、6,000 米的虚拟听距反复播放同一个采样。
 
 网页与 BAX 共用 17 种回放音效，音频保存在 `src/replay-soundbank/combat.ogg`，索引为 `bank.json`。正交与透视采用相同取景下的听距。距离增加时，声音变轻、高频逐渐衰减，靠近画面边缘的声源可平滑移出镜头。旋翼比履带传得远，核爆的低频尾声保留最久。点选和占领维持原有响度。行进声按回放轨迹播放，履带与旋翼各留一个最清楚的声源，停车、暂停或跳播时淡出。
 
@@ -33,3 +33,15 @@ python prototypes/audio/game-bank-study/render.py .local/game-sfx-study/sources 
 python prototypes/audio/game-bank-study/render.py .local/game-sfx-study/sources .local/game-sfx-study/v2
 python prototypes/audio/game-bank-study/pack_combat.py .local/game-sfx-study/sources .local/game-sfx-study/v2 ../BA-Units/output/database.json src/replay-soundbank
 ```
+
+## 烟幕补充音库
+
+本机游戏 `SFX_Weapon.bank` 的事件目录中有 `SFX_Expl_SMK_80-105`、`SFX_Expl_SMK_120-122`、`SFX_Expl_SMK_152-155`（事件时间轴各 1 秒）和 `SmokeScreen_Explosion_Little`（5.53 秒）。旧的样本索引另列有 `SFX_Explosion_Smoke_Vehicle`。本次读取的是事件定义；用于制作的波形来自上次解包的地面落点和迫击炮采样。
+
+烟幕弹保留一个低沉的接触音，后接较长的气尾（0.78 秒）；载具使用较轻的双脉冲（间隔 96 毫秒，全长 0.52 秒）。两个声音的音量沿用战斗库的 80 毫秒加权响度标准，目标电平分别为 −22.5 和 −24.5 dB，普通落点为 −20 dB。单声道 Opus 图集在播放时按地图位置声像化。重做：
+
+```powershell
+python prototypes/audio/game-bank-study/pack_smoke.py .local/game-sfx-study/sources src/replay-soundbank
+```
+
+`?showcase=10007718&audio-preview=smoke` 可在同一视距试听两个单音，也可跳到 05:18 和 05:44 对局片段。

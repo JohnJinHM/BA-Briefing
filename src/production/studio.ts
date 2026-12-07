@@ -122,7 +122,7 @@ export class ShotStudio {
     const styles = new Map(a.styles.map(s => [s.id, s]));
     if (a.observer !== null) viewer.setObserver(a.observer);
     const theme = replayThemes.find(t => t.id === a.themeId)!;
-    viewer.setTheme({ ...theme, projectile: a.projectile, objective: { ...theme.objective, neutral: a.neutral } },
+    viewer.setTheme({ ...theme, projectile: a.projectile, smoke: a.smoke ?? theme.smoke, objective: { ...theme.objective, neutral: a.neutral } },
       { teams: a.teams, stylesFor: () => styles });
     viewer.setLayer("focus", false);
     viewer.select(a.selected);

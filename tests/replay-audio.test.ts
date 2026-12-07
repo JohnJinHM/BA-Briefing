@@ -1,5 +1,8 @@
 import { expect, it } from "vitest";
-import { prepareScene, sampleTrack, type SceneFile } from "../src/replay/scene";
+import { prepareScene, sampleTrack, shotFlight, type SceneFile } from "../src/replay/scene";
+import { smokeEvents } from "../src/replay/smoke-events";
+import { readArchive } from "../src/import/archive";
+import { archive } from "./fixture";
 import { soundEvents } from "../src/replay/sound-events";
 import { distanceMix, movementCue, movementSpeed } from "../src/replay/sound-space";
 
@@ -11,8 +14,31 @@ const vehicle: SceneFile["units"][number] = {
   id: 1, player: 1, unit: 2, kind: "tank", name: "test", born: 0, end: 20, death: null,
   track: [0, 0, 0, 0, 1, 10, 0, 0, 2, 20, 0, 0, 3, 20, 0, 0],
 };
-const events = (fields: Partial<SceneFile>) => soundEvents(prepareScene({ ...base, ...fields }),
-  (unit, t, point) => sampleTrack(unit.track, t, point), () => 0);
+const events = (fields: Partial<SceneFile>) => {
+  const scene = prepareScene({ ...base, ...fields });
+  const position: Parameters<typeof soundEvents>[1] = (unit, t, point) => sampleTrack(unit.track, t, point);
+  const ground = () => 0;
+  const smoke = smokeEvents(scene, i => shotFlight(scene, scene.shots[i], position, ground));
+  return soundEvents(scene, position, ground, smoke);
+};
+
+it("plays each screen once at its visual onset, retaining the mortar launch and omitting the HE impact", () => {
+  const file = readArchive(archive());
+  file.ammo[136] = { name: "82mm SMK", kind: "indirect", trajectory: 30, speed: 300, aoe: 0 };
+  file.shots = [[45, 30, 136, 0, 618, 0, -400], [47, 30, 136, 0]];
+  file.vehicleSmoke = [[46.5, 20]];
+  const scene = prepareScene(file), ground = () => 12;
+  const position: Parameters<typeof soundEvents>[1] = (u, t, p) => sampleTrack(u.track, t, p);
+  const smoke = smokeEvents(scene, i => shotFlight(scene, scene.shots[i], position, ground));
+  const sounds = soundEvents(scene, position, ground, smoke);
+  expect(sounds.filter(s => s.cue.startsWith("smoke"))).toEqual(smoke.map(s => ({
+    at: s.start, cue: s.source === "shell" ? "smokeShell" : "smokeVehicle", gain: 1, unit: s.unit,
+    position: { x: s.x, y: 12, z: s.z },
+  })).sort((a,b) => a.at-b.at));
+  expect(smoke.map(s => s.source)).toEqual(["shell", "vehicle"]);
+  expect(sounds.some(s => s.at === 45 && s.cue === "mortar")).toBe(true);
+  expect(sounds.some(s => s.at === smoke[0].start && ["ground","hit","airburst"].includes(s.cue))).toBe(false);
+});
 
 it("keeps the bomb blast when a casualty is recorded at arrival", () => {
   const sounds = events({ units: [vehicle], shots: [[1, 1, 325, 1]],
@@ -41,7 +67,7 @@ it("keeps tracked movement distinct from wheeled movement, stops, carriers and l
 });
 
 it("softens distant sources by type and keeps interface cues centered", () => {
-  for (const cue of ["tracks", "rotor", "bomb", "nuclear"] as const) {
+  for (const cue of ["tracks", "rotor", "bomb", "nuclear", "smokeShell", "smokeVehicle"] as const) {
     const near = distanceMix(cue, 250), mid = distanceMix(cue, 1500), far = distanceMix(cue, 6000);
     expect(near.gain).toBeGreaterThan(mid.gain);
     expect(mid.gain).toBeGreaterThan(far.gain);

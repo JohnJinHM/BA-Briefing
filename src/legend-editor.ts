@@ -5,6 +5,7 @@ import { projectileModelKinds, unitModel } from "./replay/models";
 import type { ReplayTheme, ReplayViewer } from "./replay";
 
 const owners = ["neutral", "alpha", "bravo"] as const;
+const smokeSources = ["shell", "vehicle"] as const;
 const ownerNames = { neutral: "中立", alpha: "Alpha", bravo: "Bravo" };
 
 /** 网页专用。编辑器挂在图例外，查看器重绘色点时保持打开状态与键盘焦点。 */
@@ -55,10 +56,11 @@ export function mountLegendEditor(viewer: ReplayViewer, initial: ReplayTheme, on
   }
 
   function apply() {
-    const theme = { ...base, projectile: { ...base.projectile }, objective: { ...base.objective } };
+    const theme = { ...base, projectile: { ...base.projectile }, objective: { ...base.objective }, smoke: { ...base.smoke } };
     const defaults = teamPalette(base);
     const teams = { ...defaults.teams };
     for (const kind of projectileModelKinds) theme.projectile[kind] = edits.get("shot." + kind) ?? base.projectile[kind];
+    for (const source of smokeSources) theme.smoke[source] = edits.get("smoke." + source) ?? base.smoke[source];
     for (const owner of owners) {
       const fallback = owner === "neutral" ? base.objective.neutral : defaults.teams[owner];
       theme.objective[owner] = edits.get("zone." + owner) ?? fallback;
@@ -109,6 +111,7 @@ export function mountLegendEditor(viewer: ReplayViewer, initial: ReplayTheme, on
         .map(([id, s]) => ({ id: "player." + id, label: viewer.playerName(id), color: s.color })));
     }
     group(t("射弹"), projectileModelKinds.map(k => ({ id: "shot." + k, label: label(unitModel(k).spec.label), color: base.projectile[k] })));
+    group(t("遮蔽烟幕"), smokeSources.map(k => ({ id: "smoke." + k, label: k === "shell" ? t("炮弹烟幕") : t("载具烟幕"), color: base.smoke[k] })));
     group(t("目标区"), owners.map(k => ({ id: "zone." + k, label: label(ownerNames[k]), color: k === "neutral" ? base.objective.neutral : defaults.teams[k] })));
     reset.disabled = !edits.size;
   }

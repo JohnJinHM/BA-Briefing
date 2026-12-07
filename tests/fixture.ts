@@ -172,6 +172,25 @@ export function radarStream() {
   return data.data;
 }
 
+export function smokeStream() {
+  const data = new Bytes().raw(stream());
+  function ability(t: number, id: number, types: number[], onlySyncCount = false) {
+    const message = new Bytes();
+    for (const type of types) message.bytes(1, new Bytes().int(1, type).data);
+    if (onlySyncCount) message.int(2, 1);
+    const payload = sized([2, 170], new Bytes().varint(zigzag(id)).varint(0).varint(message.data.length + 1).raw(message.data).data);
+    data.bytes(1, new Bytes().int(2, ms(t)).bytes(3, payload).data);
+  }
+  ability(42, 20, [1], true);      // resupply/snapshot
+  ability(43, 20, [2, 4]);         // decoys, APS
+  ability(44, 21, [1]);            // infantry outside vehicle scope
+  ability(45, 99, [1]);            // unknown unit
+  ability(46, 20, [4, 1, 2]);      // repeated info field; smoke in the middle
+  ability(46, 20, [1]);            // duplicate packet, same instant
+  ability(47, 30, [1]);            // ordinary zero-count activation
+  return data.data;
+}
+
 export function archive(id = MATCH, supplyReason?: number[], startTime = START) {
   const json = (v: unknown) => strToU8(JSON.stringify(v));
   const model = {

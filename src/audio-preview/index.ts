@@ -3,6 +3,10 @@ import { bindText } from "../i18n/dom";
 import type { ReplayViewer } from "../replay";
 import type { Cue } from "../replay/sound-events";
 
+const smokeChapters = [
+  { label: "05:18 烟幕弹落点", time: 318, focus: [4144, 101, -4259], span: 280 },
+  { label: "05:44 载具施放烟幕", time: 344, focus: [4190, 101, -4234], span: 280 },
+];
 const chapters = [
   { label: "04:11 航弹落地", time: 251, focus: [4373, 100, -4320], span: 610 },
   { label: "32:47 核爆", time: 1967, focus: [4264, 160, -4267], span: 1200 },
@@ -15,13 +19,14 @@ const otherChapters = [
   { label: "08:24 火炮与落点", time: 504, focus: [4020, 102, -4800], span: 2330 },
 ];
 const samples: Record<Cue, string> = {
+  smokeShell: "烟幕弹落点", smokeVehicle: "载具施放烟幕",
   bomb: "航弹爆炸", nuclear: "核爆", tracks: "履带", rotor: "旋翼",
   rifle: "步枪", machineGun: "机枪", autocannon: "机炮", mainGun: "主炮", artillery: "火炮",
   mortar: "迫击炮 / 榴弹", launch: "导弹发射", ground: "炮弹落地", hit: "命中", airburst: "空爆",
   destroy: "单位击毁", select: "点选", capture: "占领",
 };
 
-export function mountAudioPreview(viewer: ReplayViewer) {
+export function mountAudioPreview(viewer: ReplayViewer, smokeFirst = false) {
   const panel = document.querySelector<HTMLElement>("#audio-preview")!;
   const chaptersHost = document.querySelector<HTMLElement>("#audio-chapters")!;
   const samplesHost = document.querySelector<HTMLElement>("#audio-clips")!;
@@ -61,8 +66,8 @@ export function mountAudioPreview(viewer: ReplayViewer) {
     host.append(button);
     return button;
   }
-  for (const chapter of [...chapters, ...otherChapters]) {
-    const button = addButton(chapters.includes(chapter) ? chaptersHost : otherHost, chapter.label, async () => {
+  for (const chapter of [...smokeChapters, ...chapters, ...otherChapters]) {
+    const button = addButton(otherChapters.includes(chapter) ? otherHost : chaptersHost, chapter.label, async () => {
       if (!await prepare() || !showcase || viewer.scene !== showcase) return;
       frame(chapter);
       viewer.root.querySelector<HTMLElement>(".rv-scene")?.focus({ preventScroll: true });
@@ -72,7 +77,7 @@ export function mountAudioPreview(viewer: ReplayViewer) {
     buttons.push(button);
   }
   for (const key of Object.keys(samples) as Cue[]) {
-    const host = ["bomb", "nuclear", "tracks", "rotor"].includes(key) ? newSamples : samplesHost;
+    const host = ["smokeShell", "smokeVehicle", "bomb", "nuclear", "tracks", "rotor"].includes(key) ? newSamples : samplesHost;
     addButton(host, samples[key], async () => { if (await prepare()) await viewer.auditionSound(key, Number(distance.value)); });
   }
   // The imported match keeps the same sound engine. Only the showcase has these bookmarks.
@@ -84,7 +89,7 @@ export function mountAudioPreview(viewer: ReplayViewer) {
   return {
     cueShowcase() {
       showcase = viewer.scene;
-      frame(chapters[0]);
+      frame(smokeFirst ? smokeChapters[1] : chapters[0]);
       for (const button of buttons) button.disabled = !showcase;
     },
   };

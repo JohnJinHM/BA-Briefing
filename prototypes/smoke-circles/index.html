@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>遮蔽烟幕预览 · BA Briefing</title>
+  <link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="./preview.css">
+</head>
+<body>
+  <main>
+    <header>
+      <div class="identity"><img src="/favicon.svg" alt="" width="28" height="28"><span>BA Briefing</span><h1>遮蔽烟幕预览</h1></div>
+      <div class="views" role="group" aria-label="同步切换机位">
+        <button id="oblique" aria-pressed="true">斜视</button><button id="top" aria-pressed="false">俯视</button>
+      </div>
+    </header>
+    <section class="pair" aria-label="同一路口、同一比例的烟幕比较">
+      <figure>
+        <div class="stage" id="shell" aria-label="烟幕弹落点示意"></div>
+        <figcaption><div class="title"><svg viewBox="0 0 36 22" aria-hidden="true"><ellipse cx="18" cy="11" rx="12" ry="7.5" pathLength="10" stroke-dasharray=".64 .36"/></svg><h2>炮弹烟幕</h2></div><p>虚线圈从落点展开，标出覆盖范围。</p></figcaption>
+        <div class="map-info">Central Village <span>/ Echo 路口 · 模拟事件</span></div>
+      </figure>
+      <figure>
+        <div class="stage" id="vehicle" aria-label="载具施放烟幕示意"></div>
+        <figcaption><div class="title"><svg viewBox="0 0 36 22" aria-hidden="true"><ellipse cx="18" cy="11" rx="8" ry="5" pathLength="7" stroke-dasharray=".64 .36"/></svg><h2>载具烟幕</h2></div><p>车前展开小虚线圈，车体后退时留在原地。</p></figcaption>
+        <div class="scale" aria-hidden="true"><i id="bar"></i>20 m</div>
+      </figure>
+      <p id="status" role="status">正在载入 Central Village…</p>
+    </section>
+    <footer>
+      <div class="transport">
+        <button id="play" disabled><svg viewBox="0 0 16 16" aria-hidden="true"><path id="play-icon" d="M4 2.5 13 8l-9 5.5Z"/></svg><span>从头播放</span></button>
+        <button id="reset" disabled aria-label="回到起点" title="回到起点"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3v10M12 3.5 5 8l7 4.5Z"/></svg></button>
+      </div>
+      <div class="timeline">
+        <div class="clock"><label for="time">同步时间轴</label><span id="phase"></span><output for="time" id="timecode">03.5 / 10 s</output></div>
+        <input type="range" id="time" min="0" max="10" step=".01" value="3.5" disabled>
+      </div>
+    </footer>
+  </main>
+  <script type="module" src="./preview.ts"></script>
+</body>
+</html>

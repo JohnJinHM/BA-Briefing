@@ -22,6 +22,7 @@ const color = z.string().regex(/^#[0-9a-f]{6}$/i);
 const style = z.strictObject({ id, color, label: z.string(), role: z.enum(["self", "ally", "enemy", "neutral"]) });
 const appearance = z.strictObject({ themeId: z.string(), observer: id.nullable(), selected: id.nullable(),
   teams: z.strictObject({ alpha: color, bravo: color }), styles: z.array(style),
+  smoke: z.strictObject({ shell: color, vehicle: color }).optional(),
   neutral: color, projectile: z.strictObject({ body: color, missile: color, bomb: color, indirect: color, rocket: color, shell: color, bullet: color }),
   labelOpacity: number.min(0).max(1), captionSize: number.min(0).max(100), captionOpacity: number.min(0).max(100) });
 const settings = { name: z.string().trim().min(1).max(160), inSec: sec, outSec: sec, speed: number.positive(), camera, output: size };

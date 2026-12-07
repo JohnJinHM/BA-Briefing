@@ -1,4 +1,11 @@
 {
+  "遮蔽烟幕": "Smoke screens",
+  "炮弹烟幕": "Shell smoke",
+  "载具烟幕": "Vehicle smoke",
+  "烟幕弹落点": "Smoke shell impact",
+  "载具施放烟幕": "Vehicle smoke discharge",
+  "05:44 载具施放烟幕": "05:44 Vehicle smoke discharge",
+  "05:18 烟幕弹落点": "05:18 Smoke shell impact",
   "在浏览器里播放《Broken Arrow》的对局回放：单位轨迹、开火、击毁与目标区争夺。回放文件只在本机解析。": "Watch Broken Arrow replays in your browser. Follow units, firefights, kills and objective captures. Replay files are processed on your device.",
   "BA-Briefing · 对局回放": "BA-Briefing · Match replay",
   "《Broken Arrow》对局回放": "Broken Arrow replays",

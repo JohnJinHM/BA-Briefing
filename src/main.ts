@@ -48,12 +48,12 @@ const previewParams = new URLSearchParams(location.search);
 const radarPreview = previewParams.has("radar-preview");
 const labelPreview = previewParams.has("unit-labels");
 const soundPreview = previewParams.has("audio-preview")
-  ? import("./audio-preview").then(module => module.mountAudioPreview(viewer))
+  ? import("./audio-preview").then(module => module.mountAudioPreview(viewer, previewParams.get("audio-preview") === "smoke"))
   : null;
 function updateShowcaseLink() {
   const link = document.querySelector<HTMLAnchorElement>(".showcase")!;
   const params = new URLSearchParams({ showcase: "10007718" });
-  if (soundPreview) params.set("audio-preview", "");
+  if (soundPreview) params.set("audio-preview", previewParams.get("audio-preview") ?? "");
   if (new URLSearchParams(location.search).has("lang")) params.set("lang", getLocale());
   link.search = params.toString();
 }
@@ -244,6 +244,14 @@ async function open(source: File | SceneFile) {
       const preview = await soundPreview;
       if (showcaseDownload.signal.aborted) return;
       if (preview) preview.cueShowcase();
+      else if (previewParams.has("smoke-preview")) {
+        // Central Village: the vehicle deploys at 05:46.238 beside an artillery screen.
+        viewer.seek(348.24);
+        viewer.setSpeed(1);
+        viewer.stage.focus.set(4190, viewer.surfaceSnapshot()!.height(4190, -4234), -4234);
+        viewer.stage.span = 280;
+        viewer.stage.invalidate();
+      }
       else if (previewParams.has("supply-preview") && scene.supplies?.length) {
         // 两辆 Antey 旁的补给堆在 03:58.84 开始持续消耗库存。
         const blast = previewParams.get("supply-preview") === "explosion" ? scene.supplyExplosions?.[0] : undefined;

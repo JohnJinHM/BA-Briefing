@@ -61,6 +61,7 @@ interface Entity {
   status?: UnitStatusTrack;
   options?: number[];
   radar?: [number, number][];
+  lastSmokeMs?: number;
   missile?: { ammo: number | null; source: number | null; target: number | null };
   stock?: SupplyStock;
   awaitingLanding?: boolean;
@@ -114,6 +115,7 @@ export function buildScene(model: ReplayModel, metadata: ReplayMetadata, roster:
   const shots: { ms: number; shooter: number; ammo: number; target: number | null; point: Xyz | null }[] = [];
   const destroyedBuildings = new Map<number, number>();
   const supplyBlasts: { ms: number; position: Xyz; airborne: boolean }[] = [];
+  const vehicleSmoke: [number, number][] = [];
   const captures: { ms: number; zone: number; side: number | null; player: number; taken: boolean }[] = [];
 
   for (const [field, message] of Fields.parse(stream).entries()) {
@@ -200,6 +202,21 @@ export function buildScene(model: ReplayModel, metadata: ReplayMetadata, roster:
           supplyBlasts.push({ ms, position, airborne });
         }
         entity.end = ms;
+      }
+    } else if (a === 0x02 && b === 0xaa) {
+      // UnitAbilitiesData.Data is repeated. OnlySyncCount packets update stocks
+      // (including resupply); Smoke is a one-shot ability with IsActive usually absent.
+      const packet = sizedPacket(payload, 2), id = packet.signed();
+      const entity = entities.get(id);
+      if (entity?.unit === undefined || entity.end !== null || unitTable.get(entity.unit)?.type !== 4 || entity.lastSmokeMs === ms) continue;
+      packet.varint(); // component address
+      const bytes = packet.varint() - 1;
+      if (bytes <= 0 || bytes !== packet.data.length - packet.pos) continue;
+      const update = Fields.parse(packet.take(bytes));
+      if (update.int(2)) continue;
+      if (update.entries().some(([tag, info]) => tag === 1 && info instanceof Uint8Array && Fields.parse(info).int(1) === 1)) {
+        vehicleSmoke.push([ms, id]);
+        entity.lastSmokeMs = ms;
       }
     } else if (a === 0x02 && b === 0x64) {
       const packet = sizedPacket(payload, 2);
@@ -347,6 +364,7 @@ export function buildScene(model: ReplayModel, metadata: ReplayMetadata, roster:
     winner: model.WinnerTeam === 0 ? "alpha" : model.WinnerTeam === 1 ? "bravo" : null,
     players,
     supplies,
+    ...(vehicleSmoke.length && { vehicleSmoke: vehicleSmoke.map(([ms, id]): [number, number] => [roundTo(seconds(ms), 1000), id]) }),
     supplyExplosions: supplyBlasts.map(({ ms, position: [x, y, z], airborne }) => ({
       t: roundTo(seconds(ms), 1000), x: r1(x), z: r1(-z), ...(airborne ? { airY: r1(y) } : {}),
     })).sort((a, b) => a.t - b.t),
