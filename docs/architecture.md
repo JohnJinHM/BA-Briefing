@@ -63,7 +63,7 @@ public/maps/<地图>/   map.json、minimap.jpg、terrain-heights.bin、terrain-c
 
 轨迹、开火、击毁与占领可对照 BAX 的 `bax replay-scene` 输出。
 
-**遮蔽烟幕。** 烟幕弹按游戏 1.3.0 的弹药编号识别，用现有示意弹道的落点和抵达时刻展开。烟幕半径取弹药表的 `SmokeRadius`，持续时间取 `SmokeDuration`。载具施放时刻来自技能消息，圈心以当时的单位位置和回放模型行进朝向示意；无已知朝向时用车身中心。每个圈固定在地图上，随「射弹、开火与烟幕」图层开关。旧场景仍可从开火记录绘制炮弹烟幕。
+**遮蔽烟幕。** 烟幕弹按弹药编号识别，用现有示意弹道的落点和抵达时刻展开。烟幕半径取弹药表的 `SmokeRadius`，持续时间取 `SmokeDuration`。1.5 系列起，81/82 毫米迫击炮烟幕持续 30 秒，另六种烟幕弹持续 40 秒，其余仍为 60 秒；早期或缺少版本号的回放统一用 60 秒。载具施放时刻来自技能消息，圈心以当时的单位位置和回放模型行进朝向示意；无已知朝向时用车身中心。每个圈固定在地图上，随「射弹、开火与烟幕」图层开关。旧场景仍可从开火记录绘制炮弹烟幕。
 
 烟幕音效与画面共用同一组生效时刻和圈心。炮弹落点替换普通爆炸声，载具放烟声来自技能施放；两者都是一次性空间音效，共用烟幕组限频。左下角配色可分别调整两类烟幕的填充与虚线颜色；改色只更新材质颜色参数，保存镜头时也写入配方。
 
@@ -83,7 +83,9 @@ BAX 的 Rust 场景导出也包含 `buildingDestructions`。旧场景文件缺�
 - `heights`：高度网格的列数、行数、间距（30 米）、原点和缩放。`terrain-heights.bin` 是小端 int16，单位分米，第 0 行在北边。
 - `buildingGround` 为可选的楼区地形修正。每个受影响的地形单元细分为 8 × 8 格，按分米记录各顶点相对于原三角面的下降量。路面和贴地单位共用修正后的高度。
 
-从游戏资源重建时，先运行 `scripts/export-building-ground.py`，再运行 `scripts/export-roads.py`，两个脚本都接受 `--game`、`--tools`、`--maps` 和可选的 `--scene`。前者将屋面与地形三角面相交的区域对齐到 Unity TerrainData，港区船体取附近水位；后者按同一套细分三角形切割道路。抬高的桥面周围保留原有高程。
+游戏 1.5.0.1（Steam build 27471703）增加 `NuclearLenin` 和 `Tallinn Fortress`，彩色小地图在 `mapsettings_assets__*.bundle` 里，由地图配置跨包引用。使用 BAX 的 `tools/replay-maps` 依次运行 `export_maps.py`、`export_terrain.py`、`export_airbase.py`、`export_buildings.py` 和 `pack_maps.py`。建筑和大型地物按模板从 LOD 重建长方体与八棱柱，简单模型保留原几何；再按实例表写入平移、旋转和缩放。两张新图各有 9 个目标区，分别含 920 和 5,857 栋建筑、116 和 148 个大型地物。
+
+打包后，先运行 `scripts/export-building-ground.py`，再运行 `scripts/export-roads.py`，两个脚本都接受 `--game`、`--tools`、`--maps` 和可选的 `--scene`。前者将屋面与地形三角面相交的区域对齐到 Unity TerrainData，港区船体取附近水位；后者按同一套细分三角形切割道路。抬高的桥面周围保留原有高程。
 
 `roads` 指向压缩的路面三角网格。导出脚本 `scripts/export-roads.py` 读取游戏场景里的道路、桥面及机场铺装网格，用地表分类轮廓补齐其余路段和停机坪。网格沿地形三角形边界切分，显示时与地形共享高程、林冠、光照及主题。脚本的 `--svg-out` 参数可单独导出补绘的轮廓。
 

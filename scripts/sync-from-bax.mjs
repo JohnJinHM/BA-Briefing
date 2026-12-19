@@ -21,6 +21,17 @@ const base = (await readFile(baseFile, 'utf8')).trim();
 const git = (...args) => execFileSync('git', args, { cwd: bax, encoding: 'utf8' });
 const nextBase = git('rev-parse', 'HEAD').trim();
 
+// 按回放表版本读取 BAX 的单位目录，在替换资源前检查数据源。
+const replayTables = path.join(bax, 'crates/bax-engine/src/replay-tables.json');
+const { version } = JSON.parse(await readFile(replayTables, 'utf8'));
+const catalog = JSON.parse(await readFile(path.join(bax, 'crates/bax-core/src/unit-catalog', version + '.json'), 'utf8'));
+const slim = {
+  version,
+  units: Object.entries(catalog.units).map(([id, u]) => [Number(id), u.name, catalog.appearances[id][0]]),
+  options: Object.entries(catalog.options).map(([id, [unit, mod, order, , replace, name, suffix, , thumbnail]]) =>
+    [Number(id), unit, mod, order, replace, name, suffix, thumbnail]),
+};
+
 // Resolve desktop changes before replacing any assets.
 // Normalise checkout line endings so a Windows checkout also merges with Git blobs.
 const mergedSources = new Map();
@@ -77,16 +88,9 @@ await cp(path.join(bax, 'public/replay-maps'), path.join(here, 'public/maps'), {
 await cp(path.join(bax, 'tools/replay-maps/export_svg.py'), path.join(here, 'scripts/export-map-svg.py'));
 
 // 单位表与弹药表：BAX 的 scripts/import-replay-tables.mjs 由 BA-Units 生成
-await cp(path.join(bax, 'crates/bax-engine/src/replay-tables.json'), path.join(here, 'src/import/tables.json'));
+await cp(replayTables, path.join(here, 'src/import/tables.json'));
 await cp(path.join(bax, 'crates/bax-engine/src/replay_scene/status-limits.json'), path.join(here, 'src/import/status-limits.json'));
 
-// 改型目录：BAX 的 scripts/import-unit-variants.mjs 由 BA-Units 生成。保留名称和报幕剪影，去掉配置描述
-const variants = JSON.parse(await readFile(path.join(bax, 'crates/bax-engine/src/unit-variants.json'), 'utf8'));
-const slim = {
-  version: variants.version,
-  units: variants.units.map(u => [u.id, u.name, u.thumbnail ?? null]),
-  options: variants.options.map(o => [o.id, o.unit, o.mod, o.order, o.replace, o.name ?? null, o.suffix ?? null, o.thumbnail ?? null]),
-};
 await writeFile(path.join(here, 'src/import/variants.json'), `${JSON.stringify(slim)}\n`);
 await writeFile(baseFile, nextBase + '\n');
 

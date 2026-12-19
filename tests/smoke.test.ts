@@ -29,6 +29,19 @@ test("legacy scenes use shell impact time/position; no inferred ability or HE sm
   expect(flight.mock.calls.some(([i]) => i === 1)).toBe(false);
 });
 
+test("smoke duration follows the replay client and ammunition, including legacy scenes", () => {
+  const file = readArchive(archive());
+  const rounds = [132, 136, 73, 87, 192, 193, 414, 420, 68];
+  file.shots = rounds.map((id, i) => [i, 30, id, 0, 618, 0, -400]);
+  const point = { x: 618, y: 0, z: -400 };
+  const durations = (client: string) => smokeEvents(prepareScene({ ...file, client }), () => ({
+    kind: "indirect", from: point, to: point, duration: 1, apex: 1, drop: false, aoe: 0,
+  })).map(c => c.duration);
+  expect(durations("1.5.0.1")).toEqual([30, 30, 40, 40, 40, 40, 40, 40, 60]);
+  expect(durations("1.3.0.1")).toEqual(rounds.map(() => 60));
+  expect(durations("")).toEqual(rounds.map(() => 60));
+});
+
 test("overlapping long and short screens: rewind, gaps, toggling and buffer reuse", () => {
   const cue = (start: number, duration: number): SmokeCue => ({ start, duration, x: start, z: 0, r: 35, fade: 2, source: "vehicle" });
   const layer = buildScreen([cue(50, 30), cue(12, 30), cue(10, 60)], () => 0);

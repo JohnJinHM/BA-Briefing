@@ -46,11 +46,11 @@ Use the language selector in the top bar to switch between English and Simplifie
 | Adjust the kill feed | Under **Options**, toggle **Kill feed** or adjust its size and opacity. The defaults are 50% size and 100% opacity. The viewer saves both sliders locally and applies them to the video preview and export. You can also toggle the feed for an individual export. |
 | Browse unit models | Click **Unit models** in the top bar to see each model up close with its identifying features, parts and matching entries in the unit catalog. Switch between your own, allied and enemy colors. Choose a rotating, angled, side or top view, or drag an individual model. **Map scale** compares all models at the default replay distance and at whole-map distance. Add `?models` to the URL to open the gallery directly. Press Esc to return. |
 
-The viewer supports replay format 1 from Broken Arrow 1.3.0. All 22 official maps include terrain, buildings and major landmarks. Roads, water, forests and built-up areas are drawn at the game's original resolution of 3 meters per pixel. Scenarios outside the map pack use flat terrain.
+The viewer supports replay format 1. Map and unit data come from Broken Arrow 1.5.0.1. All 24 official maps include terrain, buildings and major landmarks. Roads, water, forests and built-up areas are drawn at the game's original resolution of 3 meters per pixel. Scenarios outside the map pack use flat terrain.
 
 ## Export vector maps
 
-[Download all 22 layered SVG maps (ZIP)](https://johnjinhm.github.io/BA-Briefing/downloads/BA-Briefing-map-svg.zip)
+[Download all 24 layered SVG maps (ZIP)](https://johnjinhm.github.io/BA-Briefing/downloads/BA-Briefing-map-svg.zip)
 
 To generate the SVGs yourself, run the commands below against the bundled map data. In a vector editor, you can select roads, runways, water, forests and built-up areas independently. The default outline simplification tolerance is 0.7 source pixels. Pass `--tolerance 0` to preserve the original pixel boundaries.
 
