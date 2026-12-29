@@ -244,6 +244,13 @@ async function open(source: File | SceneFile) {
       const preview = await soundPreview;
       if (showcaseDownload.signal.aborted) return;
       if (preview) preview.cueShowcase();
+      else if (previewParams.has("water-preview")) {
+        // Central Village 西南湖区：沿岸道路与经过的单位。
+        viewer.seek(140);
+        viewer.stage.focus.set(3500, 118, -2100);
+        viewer.stage.span = 1500;
+        viewer.stage.invalidate();
+      }
       else if (previewParams.has("smoke-preview")) {
         // Central Village: the vehicle deploys at 05:46.238 beside an artillery screen.
         viewer.seek(348.24);

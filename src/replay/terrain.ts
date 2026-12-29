@@ -29,6 +29,7 @@ import type { CoverMap } from "./cover";
 import { applyBuildingGround } from "./building-ground";
 import { buildingMaterial, buildingOutlineMaskMaterial, buildingOutlineMaterial, terrainMaterial, type LightUniforms } from "./materials";
 import { roadGeometry } from "./roads";
+import { waterSurfaces } from "./water";
 import { edgeDirections } from "./models";
 import type { ReplayTheme } from "./theme";
 
@@ -341,12 +342,24 @@ function finishTerrain(
   let roadTriangles = 0;
   let current = theme;
   let cover: CoverMap | null = null;
+  let water: ReturnType<typeof waterSurfaces> = [];
+  function clearCover() {
+    for (const plane of water) {
+      plane.removeFromParent();
+      plane.geometry.dispose();
+      plane.material.uniforms.uMask.value.dispose();
+      plane.material.dispose();
+    }
+    water = [];
+    cover?.dispose();
+    cover = null;
+  }
   return {
     root,
     bounds,
     height,
     buildings: set.footprints.length,
-    get triangles() { return groundTriangles + roadTriangles + set.triangles; },
+    get triangles() { return groundTriangles + roadTriangles + set.triangles + water.length * 2; },
     setBuildingDestructions: events => set.setDestructions(events),
     sampleBuildings: time => { houses.material.uniforms.uReplayTime.value = time; },
     async addRoads(bytes) {
@@ -365,15 +378,19 @@ function finishTerrain(
     frame: wpp => set.frame(wpp, current.garrison.outlinePx),
     get cover() { return cover; },
     setCover(next) {
-      cover?.dispose();
+      clearCover();
       cover = next;
       ground.setCover(next?.texture ?? null, next?.uv);
+      if (next) {
+        water = waterSurfaces(bounds, next, surfaceHeight);
+        for (const plane of water) root.add(plane);
+      }
     },
     setTheme(t) { current = t; ground.setTheme(t); houses.setTheme(t); },
     dispose() {
       for (const o of owned) o.dispose();
       set.dispose();
-      cover?.dispose();
+      clearCover();
       ground.material.dispose();
       houses.material.dispose();
       houses.destroyed.dispose();

@@ -1,0 +1,37 @@
+:root {
+  color-scheme: dark;
+  font: 14px/1.4 system-ui, "Microsoft YaHei", sans-serif;
+  background: #09111b;
+  color: #e7eff5;
+  accent-color: #8dc8f6;
+}
+body { margin: 0; height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+header, footer, label { display: flex; align-items: center; gap: 9px; }
+header, footer { padding: 10px clamp(18px, 2vw, 36px); background: #101c28; }
+header { border-bottom: 1px solid #304354; }
+h1 { margin: 0 0 0 9px; padding-left: 18px; border-left: 1px solid #435a6c; font-size: 16px; font-weight: 600; }
+strong { font-size: 15px; }
+button, select {
+  font: inherit; color: inherit; background: #192b3b; border: 1px solid #395065;
+  border-radius: 4px; padding: 0 14px; min-height: 36px; cursor: pointer;
+}
+button:hover, select:hover { background: #2e4357; }
+select { margin-left: auto; }
+main { position: relative; min-width: 0; overflow: hidden; }
+#status { position: absolute; inset: 45% 0 auto; text-align: center; }
+footer { border-top: 1px solid #304354; }
+label, input { cursor: pointer; min-height: 36px; }
+input { margin: 0; }
+#water { width: 17px; }
+#opacity { min-width: 0; width: 180px; }
+label[for] { margin-left: 16px; }
+output { width: 4ch; font-variant-numeric: tabular-nums; }
+footer span { margin-left: auto; color: #afc2d0; font-size: 13px; }
+@media (max-width: 720px) {
+  strong, footer span { display: none; }
+  h1, label[for] { margin: 0; padding: 0; border: 0; }
+  header, footer { gap: 7px; padding: 6px 16px; }
+  button, select { padding: 0 9px; min-height: 44px; }
+  #opacity { flex: 1; }
+}
+@media (max-width: 380px) { header img { display: none; } }

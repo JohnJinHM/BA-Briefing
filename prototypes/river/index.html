@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>河流预览 · BA Briefing</title>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="./preview.css">
+</head>
+<body>
+  <header>
+    <img src="/favicon.svg" width="28" height="28" alt=""><strong>BA Briefing</strong>
+    <h1>河流预览</h1>
+    <select id="map" aria-label="地图">
+      <option value="river">River</option>
+      <option value="jelgava">Jelgava</option>
+      <option value="daugavpils">Daugavpils</option>
+    </select>
+    <button id="reach">河段</button>
+    <button id="overview">全图</button>
+  </header>
+  <main id="stage" aria-label="三维地图">
+    <p role="status" id="status">正在载入地形…</p>
+  </main>
+  <footer>
+    <label><input id="water" type="checkbox" checked>显示水面</label>
+    <label for="opacity">不透明度</label>
+    <input id="opacity" type="range" min="0" max="100" value="72">
+    <output for="opacity"></output>
+    <span>左键旋转　右键平移　滚轮缩放</span>
+  </footer>
+  <script type="module" src="./preview.ts"></script>
+</body>
+</html>
