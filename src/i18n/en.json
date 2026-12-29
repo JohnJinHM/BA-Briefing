@@ -110,7 +110,7 @@
   "回放数据包长度不符": "Replay packet length mismatch",
   "回放里有未知的位置更新": "The replay contains an unknown position update",
   "无法读取回放": "Could not read the replay",
-  "解析回放的后台线程出错": "The replay import worker failed",
+  "回放解析器启动失败。请刷新页面重试，或换用最新版 Chrome、Edge 或 Firefox。": "The replay parser could not start. Refresh the page and try again, or use the latest version of Chrome, Edge or Firefox.",
   "回放已更换。": "The replay has changed.",
   "请提供 draft 或 recipe 其中一项。": "Provide exactly one of draft or recipe.",
   "镜头单来自另一份回放。": "The shot recipe belongs to a different replay.",

@@ -25,7 +25,7 @@ public/maps/<地图>/   map.json、minimap.jpg、terrain-heights.bin、terrain-c
 |---|---|
 | `index.html`、`src/main.ts`、`src/style.css` | 页面外壳：顶栏、右侧栏、拖放 |
 | `src/unit-gallery.ts`、`src/unit-gallery.css` | 单位模型图鉴，从顶栏「单位模型」打开，首次打开时才加载。读取 `src/import/tables.json`，列出每个模型对应的单位 |
-| `src/import/` | 回放导入。只在 Web Worker 里加载，单位表和解码代码不进页面主包 |
+| `src/import/` | 生产构建将解析脚本和单位表内嵌到页面主包，导入时在独立的 Web Worker 中解码。页面加载后可离线导入；地图资源仍按需加载，无法获取时用平地显示 |
 | `src/replay/` | 回放渲染器，从 BAX 同步（见 [CONTRIBUTING.md](../CONTRIBUTING.md)） |
 | `public/maps/` | 地图资源包，从 BAX 同步 |
 | `tests/` | vitest 单元测试；`fixture.ts` 手工编码一场虚构对局 |
