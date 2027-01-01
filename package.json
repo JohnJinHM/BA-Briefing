@@ -22,7 +22,7 @@
     "sync": "node scripts/sync-from-bax.mjs"
   },
   "dependencies": {
-    "fflate": "0.8.3",
+    "fflate": "0.8.4",
     "mediabunny": "1.66.5",
     "three": "0.187.0",
     "zod": "4.6.7"
